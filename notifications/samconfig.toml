@@ -55,6 +55,6 @@ parallel = true
 
 [prod.deploy.parameters]
 resolve_s3 = true
-parameter_overrides = "Environment=\"prod\" MongoDbName=\"greenlove_prod\" SharedLayerArn=\"/greenlove/prod/shared-layer-arn\" ApiDomainName=\"/greenlove/prod/api-domain-name\" UserPoolId=\"/greenlove/prod/cognito/user-pool-id\" UserPoolClientId=\"/greenlove/prod/cognito/client-id\" AllowedOrigins=\"https://greenlove-farms.com,https://www.greenlove-farms.com,https://sustaindiy.com,https://www.sustaindiy.com\" FromTransactional=\"/greenlove/prod/ses/from-transactional\" ReplyTo=\"/greenlove/prod/ses/reply-to\" TransactionalConfigSet=\"/greenlove/prod/ses/transactional-config-set\" WebUrl=\"https://www.greenlove-farms.com\""
+parameter_overrides = "Environment=\"prod\" MongoDbName=\"greenlove_prod\" SharedLayerArn=\"/greenlove/prod/shared-layer-arn\" ApiDomainName=\"/greenlove/prod/api-domain-name\" UserPoolId=\"/greenlove/prod/cognito/user-pool-id\" UserPoolClientId=\"/greenlove/prod/cognito/client-id\" AllowedOrigins=\"https://greenlove-farms.com,https://www.greenlove-farms.com,https://sustaindiy.com,https://www.sustaindiy.com\" FromTransactional=\"/greenlove/prod/ses/from-transactional\" ReplyTo=\"/greenlove/prod/ses/reply-to\" TransactionalConfigSet=\"/greenlove/prod/ses/transactional-config-set\" WebUrl=\"https://www.greenlove-farms.com\" SustainDiyFrom=\"/greenlove/prod/ses/sustaindiy/from\" SustainDiyReplyTo=\"/greenlove/prod/ses/sustaindiy/reply-to\" SustainDiyWebUrl=\"https://www.sustaindiy.com\""
 s3_prefix = "greenlove-notifications-prod"
 image_repositories = []

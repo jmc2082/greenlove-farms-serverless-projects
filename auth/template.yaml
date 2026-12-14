@@ -30,6 +30,16 @@ Parameters:
   AllowedOrigins:
     Type: CommaDelimitedList
     Default: http://localhost:3000
+  # Sustain DIY account emails come from its own domain (verified in SES outside these stacks).
+  SustainDiyEmailDomain:
+    Type: String
+    Default: sustaindiy.com
+  SustainDiyFrom:
+    Type: AWS::SSM::Parameter::Value<String>
+    Default: /greenlove/dev/ses/sustaindiy/from
+  SustainDiyReplyTo:
+    Type: AWS::SSM::Parameter::Value<String>
+    Default: /greenlove/dev/ses/sustaindiy/reply-to
 
 Conditions:
   IsProd: !Equals [!Ref Environment, prod]
@@ -79,12 +89,18 @@ Resources:
         From: !Sub "GreenLove Farms <no-reply@${EmailDomain}>"
         ReplyToEmailAddress: !Ref ReplyTo
         ConfigurationSet: !Ref TransactionalConfigSet
+      # Account emails are sent by CustomEmailSenderFunction (branded per store), not by Cognito. The sender and
+      # message below are what Cognito would use without that trigger.
       VerificationMessageTemplate:
         DefaultEmailOption: CONFIRM_WITH_CODE
         EmailSubject: Your GreenLove Farms verification code
         EmailMessage: "Welcome to GreenLove Farms! Your verification code is {####}"
       LambdaConfig:
         PostConfirmation: !GetAtt PostConfirmationFunction.Arn
+        KMSKeyID: !GetAtt CustomSenderKey.Arn
+        CustomEmailSender:
+          LambdaArn: !GetAtt CustomEmailSenderFunction.Arn
+          LambdaVersion: V1_0
 
   UserPoolClient:
     Type: AWS::Cognito::UserPoolClient
@@ -136,6 +152,48 @@ Resources:
       FunctionName: !GetAtt PostConfirmationFunction.Arn
       Principal: cognito-idp.amazonaws.com
       SourceArn: !GetAtt UserPool.Arn
+
+  CustomEmailSenderLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !GetAtt CustomEmailSenderFunction.Arn
+      Principal: cognito-idp.amazonaws.com
+      SourceArn: !GetAtt UserPool.Arn
+
+  # Cognito encrypts the codes it hands to CustomEmailSenderFunction with this key; only that function decrypts.
+  CustomSenderKey:
+    Type: AWS::KMS::Key
+    Properties:
+      Description: !Sub "Encrypts Cognito account-email codes for the custom email sender (${Environment})"
+      EnableKeyRotation: true
+      KeyPolicy:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AccountAdministration
+            Effect: Allow
+            Principal:
+              AWS: !Sub "arn:aws:iam::${AWS::AccountId}:root"
+            Action: kms:*
+            Resource: '*'
+          # Wildcard pool ARN: referencing UserPool here would be a circular dependency.
+          - Sid: CognitoEncryptsCodes
+            Effect: Allow
+            Principal:
+              Service: cognito-idp.amazonaws.com
+            Action: kms:Encrypt
+            Resource: '*'
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnLike:
+                aws:SourceArn: !Sub "arn:aws:cognito-idp:${AWS::Region}:${AWS::AccountId}:userpool/*"
+
+  CustomSenderKeyAlias:
+    Type: AWS::KMS::Alias
+    Properties:
+      AliasName: !Sub "alias/greenlove-cognito-sender-${Environment}"
+      TargetKeyId: !Ref CustomSenderKey
 
   # ── SSM Outputs ───────────────────────────────────────────────────────────────
   UserPoolIdParam:
@@ -241,6 +299,43 @@ Resources:
         Target: es2022
         Sourcemap: true
         EntryPoints: [handlers/triggers/post-confirmation.ts]
+        External: ["@greenlove/shared", mongodb, "@aws-sdk/*"]
+
+  # Every account email (verify, resend, reset password, email change), branded by the store in ClientMetadata.
+  # Cognito invokes it asynchronously and retries on error.
+  CustomEmailSenderFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-custom-email-sender"
+      CodeUri: src/
+      Handler: handlers/triggers/custom-email-sender.handler
+      Description: Send Cognito account emails branded for GreenLove Farms or Sustain DIY
+      Environment:
+        Variables:
+          KMS_KEY_ARN: !GetAtt CustomSenderKey.Arn
+          SES_FROM: !Sub "GreenLove Farms <no-reply@${EmailDomain}>"
+          SES_REPLY_TO: !Ref ReplyTo
+          SES_CONFIG_SET: !Ref TransactionalConfigSet
+          SES_FROM_SUSTAINDIY: !Ref SustainDiyFrom
+          SES_REPLY_TO_SUSTAINDIY: !Ref SustainDiyReplyTo
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: kms:Decrypt
+              Resource: !GetAtt CustomSenderKey.Arn
+            - Effect: Allow
+              Action: ses:SendEmail
+              Resource:
+                - !Sub "arn:aws:ses:${AWS::Region}:${AWS::AccountId}:identity/${EmailDomain}"
+                - !Sub "arn:aws:ses:${AWS::Region}:${AWS::AccountId}:identity/${SustainDiyEmailDomain}"
+                - !Sub "arn:aws:ses:${AWS::Region}:${AWS::AccountId}:configuration-set/${TransactionalConfigSet}"
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: false
+        Target: es2022
+        Sourcemap: true
+        EntryPoints: [handlers/triggers/custom-email-sender.ts]
         External: ["@greenlove/shared", mongodb, "@aws-sdk/*"]
 
   # ── Auth endpoints (public) ───────────────────────────────────────────────────

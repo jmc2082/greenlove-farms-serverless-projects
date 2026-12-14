@@ -1,5 +1,5 @@
 import { Db, ObjectId } from 'mongodb';
-import { Order, accountOrderUrl, hashToken, newTrackingToken, sendEmail, trackingUrl } from '@greenlove/shared';
+import { Order, accountOrderUrl, hashToken, newTrackingToken, sendEmail, storeOf, trackingUrl } from '@greenlove/shared';
 import { RenderedEmail } from './templates';
 
 export const orders = (db: Db) => db.collection<Order>('orders');
@@ -48,7 +48,7 @@ export async function sendOnce(db: Db, orderId: ObjectId, key: string, render: (
       await orders(db).updateOne({ _id: orderId }, { $pull: { 'notifications.sent': { key } } });
       return 'skipped';
     }
-    const messageId = await sendEmail({ to: order.contact.email, subject: email.subject, html: email.html, text: email.text, tag });
+    const messageId = await sendEmail({ to: order.contact.email, subject: email.subject, html: email.html, text: email.text, tag, store: storeOf(order.store) });
     await orders(db).updateOne(
       { _id: orderId, 'notifications.sent.key': key },
       {
@@ -73,9 +73,9 @@ export async function sendOnce(db: Db, orderId: ObjectId, key: string, render: (
  * emails to guests point back to the confirmation instead.
  */
 export async function orderLink(db: Db, o: Order, mintForGuest: boolean): Promise<string | null> {
-  if (o.placedBy === 'CUSTOMER') return accountOrderUrl(o.orderNumber);
+  if (o.placedBy === 'CUSTOMER') return accountOrderUrl(o.orderNumber, storeOf(o.store));
   if (!mintForGuest) return null;
   const token = newTrackingToken();
   await orders(db).updateOne({ _id: o._id }, { $set: { guestAccessTokenHash: hashToken(token), updatedAt: new Date() } });
-  return trackingUrl(token);
+  return trackingUrl(token, storeOf(o.store));
 }

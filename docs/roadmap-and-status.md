@@ -10,6 +10,7 @@ Status key: ✅ done · 🟡 in progress · ⬜ not started
 
 ## Where things stand
 
+- **A second store, Sustain DIY (sustaindiy.com), shares this backend** (2026-11-18, not deployed). Store-branded account and order emails are on branch `feature/sustaindiy-emails`. See [sustaindiy-store.md](sustaindiy-store.md).
 - **Customer accounts work on both dev and prod.** Sign-up, email code, login, token refresh, password reset and `/me` all run on Cognito. The website was switched over to them on 2026-11-09.
 - **Everything built so far is deployed on dev and prod** (prod on 2026-11-11). The prod catalog is empty, which is expected because no products have been added yet. Live Stripe is connected on prod (keys and webhook, 2026-11-11), so checkout can take real payments.
 - **Checkout and promo codes work on dev with Stripe test payments.** A paid checkout creates the order, takes the stock, records the sale in Stripe Tax and counts the promo code's use. Orders (history, tracking, refunds) and confirmation emails are still to come, and online ordering can't open until they're done.

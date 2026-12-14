@@ -1,7 +1,7 @@
 import { APIGatewayProxyResultV2 } from 'aws-lambda';
 import Stripe from 'stripe';
 import { Db } from 'mongodb';
-import { getDb, ok, badRequest, notFound, conflict, serverError } from '@greenlove/shared';
+import { BRANDS, getDb, ok, badRequest, notFound, conflict, serverError, storeOf } from '@greenlove/shared';
 import { CheckoutEvent, loadShopper, ownsQuote, parseBody } from '../lib/access';
 import { CheckoutQuote, buildQuote, quotes, sha256, toQuoteView } from '../lib/quote';
 import { holds, placeHold, releaseHold } from '../lib/holds';
@@ -115,8 +115,8 @@ async function startPayment(db: Db, stripe: Stripe, settings: CheckoutSettings, 
         automatic_payment_methods: { enabled: true },
         ...(stripeCustomerId ? { customer: stripeCustomerId } : {}),
         receipt_email: contact.email,
-        description: 'GreenLove Farms order',
-        metadata: { quoteId: quote._id, holdId, cartId: quote.cartId, environment: process.env.ENVIRONMENT ?? '' },
+        description: `${BRANDS[storeOf(quote.store)].name} order`,
+        metadata: { quoteId: quote._id, holdId, cartId: quote.cartId, store: storeOf(quote.store), environment: process.env.ENVIRONMENT ?? '' },
         ...(shipTo
           ? { shipping: { name: shipTo.name || contact.fullName, phone: contact.phone || undefined, address: { line1: shipTo.line1, line2: shipTo.line2, city: shipTo.city, state: shipTo.state, postal_code: shipTo.zip, country: 'US' } } }
           : {}),

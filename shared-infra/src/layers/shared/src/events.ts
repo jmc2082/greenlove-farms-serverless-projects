@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { EventBridgeClient, PutEventsCommand } from '@aws-sdk/client-eventbridge';
+import { DEFAULT_STORE, Store, storeWebUrl } from './stores';
 
 const client = new EventBridgeClient({});
 
@@ -39,5 +40,6 @@ export async function publishEvent(e: GreenLoveEvent): Promise<boolean> {
 
 export const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 export const newTrackingToken = () => randomBytes(32).toString('base64url');
-export const trackingUrl = (token: string) => `${process.env.WEB_URL}/orders/track?token=${token}`;
-export const accountOrderUrl = (orderNumber: string) => `${process.env.WEB_URL}/account/orders/${orderNumber}`;
+// Links go to the website of the order's store.
+export const trackingUrl = (token: string, store: Store = DEFAULT_STORE) => `${storeWebUrl(store)}/orders/track?token=${token}`;
+export const accountOrderUrl = (orderNumber: string, store: Store = DEFAULT_STORE) => `${storeWebUrl(store)}/account/orders/${orderNumber}`;

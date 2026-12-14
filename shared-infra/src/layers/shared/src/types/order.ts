@@ -1,5 +1,6 @@
 import { ObjectId } from 'mongodb';
 import { FulfillmentClass, FulfillmentMethod } from './catalog';
+import { Store } from '../stores';
 
 export const ORDER_STATUSES = ['PAID', 'PARTIALLY_FULFILLED', 'FULFILLED', 'CANCELLED', 'REFUNDED', 'PARTIALLY_REFUNDED'] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
@@ -83,6 +84,7 @@ export interface OrderRefund {
 export interface Order {
   _id: ObjectId;
   orderNumber: string; // GLF-2026-000182
+  store?: Store; // the storefront it was placed on; missing means farms
   customerId: ObjectId;
   placedBy: 'GUEST' | 'CUSTOMER';
   contact: { fullName: string; email: string; phone: string };

@@ -1,5 +1,5 @@
 import { Db, Filter, ObjectId } from 'mongodb';
-import { Order, emailButton, emailLayout, escapeHtml, hashToken, newTrackingToken, sendEmail, trackingUrl } from '@greenlove/shared';
+import { BRANDS, Order, emailButton, emailLayout, escapeHtml, hashToken, newTrackingToken, sendEmail, storeOf, trackingUrl } from '@greenlove/shared';
 import { statusSummary } from './status';
 
 export const orders = (db: Db) => db.collection<Order>('orders');
@@ -37,19 +37,22 @@ export { hashToken };
 export async function issueTrackingLink(db: Db, order: Order): Promise<string> {
   const token = newTrackingToken();
   await orders(db).updateOne({ _id: order._id }, { $set: { guestAccessTokenHash: hashToken(token), updatedAt: new Date() } });
-  return trackingUrl(token);
+  return trackingUrl(token, storeOf(order.store));
 }
 
 export async function emailTrackingLink(order: Order, link: string): Promise<void> {
+  const store = storeOf(order.store);
+  const { name: brand, email: c } = BRANDS[store];
   const name = order.contact.fullName.split(' ')[0] || 'there';
   const html = emailLayout(
     `Your order ${order.orderNumber}`,
     `<p>Hi ${escapeHtml(name)},</p>
-<p>Here's the link to see the status of your GreenLove Farms order <strong>${escapeHtml(order.orderNumber)}</strong>.</p>
-${emailButton(link, 'View your order')}
-<p style="font-size:13px;color:#7a7f75">This link replaces any earlier one. Keep it private: anyone with it can see your order.
-If you didn't ask for it, you can ignore this email.</p>`
+<p>Here's the link to see the status of your ${escapeHtml(brand)} order <strong>${escapeHtml(order.orderNumber)}</strong>.</p>
+${emailButton(link, 'View your order', store)}
+<p style="font-size:13px;color:${c.muted}">This link replaces any earlier one. Keep it private: anyone with it can see your order.
+If you didn't ask for it, you can ignore this email.</p>`,
+    store
   );
-  const text = `Hi ${name},\n\nHere's the link to see the status of your GreenLove Farms order ${order.orderNumber}:\n${link}\n\nThis link replaces any earlier one. Keep it private: anyone with it can see your order. If you didn't ask for it, you can ignore this email.\n\nGreenLove Farms`;
-  await sendEmail({ to: order.contact.email, subject: `Your GreenLove Farms order ${order.orderNumber}`, html, text, tag: 'order-link' });
+  const text = `Hi ${name},\n\nHere's the link to see the status of your ${brand} order ${order.orderNumber}:\n${link}\n\nThis link replaces any earlier one. Keep it private: anyone with it can see your order. If you didn't ask for it, you can ignore this email.\n\n${brand}`;
+  await sendEmail({ to: order.contact.email, subject: `Your ${brand} order ${order.orderNumber}`, html, text, tag: 'order-link', store });
 }

@@ -4,6 +4,7 @@ import {
   Cart, Customer, FulfillmentClass, FulfillmentMethod, FULFILLMENT_METHODS, PICKUP_LOCATION_IDS, PickupLocationId,
   PostalAddress, Product, ProductImage, availableUnits, upcomingLocalDeliveries,
   Order, Promotion, PromotionRedemption, PromoLine, PROMO_CODE_PATTERN, evaluatePromotion, normalizePromoCode, promotionSummary,
+  Store, storeOf,
 } from '@greenlove/shared';
 import { CheckoutSettings, PickupLocation, inDeliveryArea, taxCodeFor } from './settings';
 import { FieldErrors, parseAddress, parseContact } from './input';
@@ -95,6 +96,7 @@ export type QuoteStatus = 'OPEN' | 'PAYING' | 'PAID' | 'CANCELED';
 export interface CheckoutQuote {
   _id: string;
   cartId: string;
+  store?: Store; // from the cart, never from the request; missing (older quotes) means farms
   customerId: ObjectId | null;
   placedBy: 'GUEST' | 'CUSTOMER';
   inputs: QuoteInputs;
@@ -407,6 +409,7 @@ export async function buildQuote(ctx: BuildContext): Promise<CheckoutQuote> {
   return {
     _id: id,
     cartId: cart._id,
+    store: storeOf(cart.store),
     customerId: customer?._id ?? null,
     placedBy: customer ? 'CUSTOMER' : 'GUEST',
     inputs,

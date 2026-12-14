@@ -1,5 +1,6 @@
 import { ObjectId } from 'mongodb';
 import { ConsentRecord } from './customer';
+import { Store } from '../stores';
 
 export const CART_STATUSES = ['ACTIVE', 'CHECKING_OUT', 'CONVERTED', 'MERGED', 'ABANDONED'] as const;
 export type CartStatus = (typeof CART_STATUSES)[number];
@@ -19,6 +20,7 @@ export interface CartItem {
 export interface Cart {
   _id: string;
   customerId: ObjectId | null;
+  store?: Store; // the storefront it belongs to; missing means farms
   items: CartItem[];
   status: CartStatus;
   // Guest contact captured at checkout step 1; used for abandoned-cart follow-up only if consent.granted.

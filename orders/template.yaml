@@ -43,6 +43,20 @@ Parameters:
     Type: String
     Default: http://localhost:3000
     Description: The website, for links in emails (e.g. <WebUrl>/orders/track?token=...)
+  # Sustain DIY: links and sender for its orders (orders.store = sustaindiy).
+  SustainDiyWebUrl:
+    Type: String
+    Default: http://localhost:3000
+  SustainDiyEmailDomain:
+    Type: String
+    Default: sustaindiy.com
+    Description: SES identity that Sustain DIY emails are sent from (verified outside these stacks)
+  SustainDiyFrom:
+    Type: AWS::SSM::Parameter::Value<String>
+    Default: /greenlove/dev/ses/sustaindiy/from
+  SustainDiyReplyTo:
+    Type: AWS::SSM::Parameter::Value<String>
+    Default: /greenlove/dev/ses/sustaindiy/reply-to
 
 Globals:
   Function:
@@ -63,6 +77,9 @@ Globals:
         SES_FROM: !Ref FromTransactional
         SES_REPLY_TO: !Ref ReplyTo
         SES_CONFIG_SET: !Ref TransactionalConfigSet
+        WEB_URL_SUSTAINDIY: !Ref SustainDiyWebUrl
+        SES_FROM_SUSTAINDIY: !Ref SustainDiyFrom
+        SES_REPLY_TO_SUSTAINDIY: !Ref SustainDiyReplyTo
 
 Resources:
 
@@ -230,6 +247,7 @@ Resources:
               Action: ses:SendEmail
               Resource:
                 - !Sub "arn:aws:ses:${AWS::Region}:${AWS::AccountId}:identity/${EmailDomain}"
+                - !Sub "arn:aws:ses:${AWS::Region}:${AWS::AccountId}:identity/${SustainDiyEmailDomain}"
                 - !Sub "arn:aws:ses:${AWS::Region}:${AWS::AccountId}:configuration-set/${TransactionalConfigSet}"
       Events:
         Public0:

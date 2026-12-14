@@ -1,6 +1,6 @@
 import Stripe from 'stripe';
 import { Db, ObjectId } from 'mongodb';
-import { Customer, FulfillmentGroup, Order, Promotion, PromotionRedemption, farmYear, publishEvent } from '@greenlove/shared';
+import { Customer, FulfillmentGroup, Order, Promotion, PromotionRedemption, farmYear, publishEvent, storeOf } from '@greenlove/shared';
 import { CheckoutQuote, quotes } from './quote';
 import { commitStock } from './holds';
 
@@ -79,6 +79,7 @@ export async function createOrderForPayment(db: Db, stripe: Stripe, pi: Stripe.P
     const fresh: Order = {
       _id: new ObjectId(),
       orderNumber: await nextOrderNumber(db, now),
+      store: storeOf(quote.store),
       customerId,
       placedBy: quote.placedBy,
       contact,

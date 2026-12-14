@@ -18,6 +18,14 @@ Parameters:
     Type: String
     Default: mail@oarsland.com
     Description: Must be a mailbox that receives mail (greenlove-farms.com has no MX yet)
+  # Sustain DIY (sustaindiy.com), the other OarsLand store on this backend. Its emails come from its own domain,
+  # which must be verified in SES (same account and region) before stacks that send its email are deployed.
+  SustainDiyFrom:
+    Type: String
+    Default: "Sustain DIY <mail@sustaindiy.com>"
+  SustainDiyReplyTo:
+    Type: String
+    Default: mail@sustaindiy.com
 
 Resources:
 
@@ -97,6 +105,20 @@ Resources:
       Name: !Sub "/greenlove/${Environment}/ses/reply-to"
       Type: String
       Value: !Ref ReplyTo
+
+  SustainDiyFromParam:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub "/greenlove/${Environment}/ses/sustaindiy/from"
+      Type: String
+      Value: !Ref SustainDiyFrom
+
+  SustainDiyReplyToParam:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub "/greenlove/${Environment}/ses/sustaindiy/reply-to"
+      Type: String
+      Value: !Ref SustainDiyReplyTo
 
 Outputs:
   SharedLayerArn:

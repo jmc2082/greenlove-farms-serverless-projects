@@ -11,5 +11,6 @@ export * from './views/product';
 export * from './views/order';
 export * from './delivery';
 export * from './promotions';
+export * from './stores';
 export * from './email';
 export * from './events';
