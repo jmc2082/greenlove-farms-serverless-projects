@@ -12,5 +12,19 @@ export async function getStripe(): Promise<Stripe> {
   return client;
 }
 
+/** True when Stripe says the object doesn't exist in this account (deleted, or made in an earlier Stripe account). */
+export const isMissingInStripe = (err: unknown) =>
+  (err as { code?: string })?.code === 'resource_missing' || (err as { statusCode?: number })?.statusCode === 404;
+
+/** The PaymentIntent, or null when it isn't in this Stripe account (for example, one made before an account switch). */
+export async function retrieveIntentOrNull(stripe: Stripe, id: string): Promise<Stripe.PaymentIntent | null> {
+  try {
+    return await stripe.paymentIntents.retrieve(id);
+  } catch (err) {
+    if (isMissingInStripe(err)) return null;
+    throw err;
+  }
+}
+
 export const getWebhookSecret = async () =>
   process.env.STRIPE_WEBHOOK_SECRET ?? getParam(`/greenlove/${process.env.ENVIRONMENT}/stripe-webhook-secret`, true);

@@ -1,7 +1,7 @@
 import { getDb } from '@greenlove/shared';
 import { holds, releaseHold } from '../lib/holds';
 import { quotes } from '../lib/quote';
-import { getStripe } from '../lib/stripe';
+import { getStripe, retrieveIntentOrNull } from '../lib/stripe';
 
 const BATCH = 50;
 const EXTEND_MS = 15 * 60_000;
@@ -21,16 +21,18 @@ export const handler = async (): Promise<{ released: number; extended: number }>
     try {
       if (hold.paymentIntentId) {
         const stripe = await getStripe();
-        let pi = await stripe.paymentIntents.retrieve(hold.paymentIntentId);
-        if (pi.status !== 'canceled' && pi.status !== 'succeeded' && pi.status !== 'processing') {
-          pi = await stripe.paymentIntents.cancel(pi.id, { cancellation_reason: 'abandoned' }).catch(() => stripe.paymentIntents.retrieve(pi.id));
+        // null: made in an earlier Stripe account, so it can never be paid here. Treat it as canceled.
+        let pi = await retrieveIntentOrNull(stripe, hold.paymentIntentId);
+        if (pi && pi.status !== 'canceled' && pi.status !== 'succeeded' && pi.status !== 'processing') {
+          const id = pi.id;
+          pi = await stripe.paymentIntents.cancel(id, { cancellation_reason: 'abandoned' }).catch(() => stripe.paymentIntents.retrieve(id));
         }
-        if (pi.status !== 'canceled') {
+        if (pi && pi.status !== 'canceled') {
           await holds(db).updateOne({ _id: hold._id }, { $set: { expiresAt: new Date(now.getTime() + EXTEND_MS), updatedAt: now } });
           extended++;
           continue;
         }
-        await quotes(db).updateOne({ paymentIntentId: pi.id, status: 'PAYING' }, { $set: { status: 'OPEN', updatedAt: now } });
+        await quotes(db).updateOne({ paymentIntentId: hold.paymentIntentId, status: 'PAYING' }, { $set: { status: 'OPEN', updatedAt: now } });
       }
       if (await releaseHold(db, hold._id)) released++;
     } catch (err) {

@@ -13,7 +13,7 @@ parallel = true
 
 [default.deploy.parameters]
 resolve_s3 = true
-parameter_overrides = "Environment=\"dev\""
+parameter_overrides = "Environment=\"dev\" ReplyTo=\"mail@greenlove-farms.com\""
 s3_prefix = "greenlove-shared-infra"
 image_repositories = []
 
@@ -30,7 +30,7 @@ parallel = true
 
 [dev.deploy.parameters]
 resolve_s3 = true
-parameter_overrides = "Environment=\"dev\""
+parameter_overrides = "Environment=\"dev\" ReplyTo=\"mail@greenlove-farms.com\""
 s3_prefix = "greenlove-shared-infra"
 image_repositories = []
 
@@ -47,6 +47,6 @@ parallel = true
 
 [prod.deploy.parameters]
 resolve_s3 = true
-parameter_overrides = "Environment=\"prod\""
+parameter_overrides = "Environment=\"prod\" ReplyTo=\"mail@greenlove-farms.com\""
 s3_prefix = "greenlove-shared-infra-prod"
 image_repositories = []

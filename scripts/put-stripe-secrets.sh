@@ -2,6 +2,7 @@
 # Copy Stripe keys from .env into SSM, where the checkout stack reads them:
 #   STRIPE_<ENV>_SECRET_KEY     → /greenlove/<env>/stripe-secret-key
 #   STRIPE_<ENV>_WEBHOOK_SECRET → /greenlove/<env>/stripe-webhook-secret   (skipped while blank)
+# then restarts the checkout and orders functions so they pick the new keys up right away.
 #
 #   ./scripts/put-stripe-secrets.sh dev
 #   ./scripts/put-stripe-secrets.sh prod     # asks you to type "prod" first
@@ -46,3 +47,21 @@ put() {
 if [[ "$ENV" == "dev" ]]; then KEY_PREFIX=sk_test_; else KEY_PREFIX=sk_live_; fi
 put "/greenlove/$ENV/stripe-secret-key" "$(env_value "STRIPE_${UPPER}_SECRET_KEY")" "$KEY_PREFIX"
 put "/greenlove/$ENV/stripe-webhook-secret" "$(env_value "STRIPE_${UPPER}_WEBHOOK_SECRET")" whsec_
+
+# Functions keep the keys they loaded until they restart, which can take hours. Restart every function in the
+# checkout and orders stacks now (by stamping STRIPE_KEYS_SAVED_AT on it), so they all use the new keys at once.
+# The next `sam deploy` of those stacks removes the stamp again.
+if [[ "$ENV" == "dev" ]]; then SUFFIX=""; else SUFFIX="-prod"; fi
+STAMP="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+for stack in "greenlove-checkout$SUFFIX" "greenlove-orders$SUFFIX"; do
+  fns="$(aws cloudformation list-stack-resources --stack-name "$stack" --profile "$PROFILE" --region us-east-2 \
+    --query "StackResourceSummaries[?ResourceType=='AWS::Lambda::Function'].PhysicalResourceId" --output text)"
+  for fn in $fns; do
+    vars="$(aws lambda get-function-configuration --function-name "$fn" --profile "$PROFILE" --region us-east-2 \
+      --query 'Environment.Variables' --output json)"
+    env_json="$(STAMP="$STAMP" python3 -c 'import json,os,sys; v=json.load(sys.stdin) or {}; v["STRIPE_KEYS_SAVED_AT"]=os.environ["STAMP"]; print(json.dumps({"Variables": v}))' <<<"$vars")"
+    aws lambda update-function-configuration --function-name "$fn" --environment "$env_json" \
+      --profile "$PROFILE" --region us-east-2 --query FunctionName --output text >/dev/null
+    echo "restarted $fn"
+  done
+done

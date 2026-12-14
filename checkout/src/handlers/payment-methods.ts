@@ -2,7 +2,7 @@ import { APIGatewayProxyEventV2WithJWTAuthorizer, APIGatewayProxyResultV2 } from
 import { getDb, ok, noContent, notFound, serverError } from '@greenlove/shared';
 import { loadCustomer } from '../lib/access';
 import { toSavedCard } from '../lib/stripe-customer';
-import { getStripe } from '../lib/stripe';
+import { getStripe, isMissingInStripe } from '../lib/stripe';
 
 /**
  * GET /checkout/me/payment-methods — the shopper's saved cards (for the account page).
@@ -27,8 +27,14 @@ export const handler = async (event: APIGatewayProxyEventV2WithJWTAuthorizer): P
     }
 
     if (!stripeCustomerId) return ok({ items: [] });
-    const list = await stripe.customers.listPaymentMethods(stripeCustomerId, { allow_redisplay: 'always', limit: 20 });
-    return ok({ items: list.data.map(toSavedCard) });
+    try {
+      const list = await stripe.customers.listPaymentMethods(stripeCustomerId, { allow_redisplay: 'always', limit: 20 });
+      return ok({ items: list.data.map(toSavedCard) });
+    } catch (err) {
+      // A customer from an earlier Stripe account has no cards here; the next checkout makes a new one.
+      if (isMissingInStripe(err)) return ok({ items: [] });
+      throw err;
+    }
   } catch (err) {
     console.error('payment-methods error', err);
     return serverError();

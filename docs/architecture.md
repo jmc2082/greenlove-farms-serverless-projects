@@ -27,21 +27,21 @@ Reference implementation: `event-robin/code/backends/eventrobin-serverless-proje
 | Database | MongoDB Atlas |
 | Payments | Stripe: Payment Element in the browser, PaymentIntents created by the server, webhooks create orders. Stripe Tax for sales tax |
 | Images | Cloudinary (signed direct uploads) |
-| Email | AWS SES in the existing OarsLand LLC account (parent company); GreenLove sends from its own verified domain — see §2.1 |
+| Email | AWS SES in the owner's AWS account (shared with Sustain DIY, the other store on this backend); GreenLove sends from its own verified domain — see §2.1 |
 | Scheduling | EventBridge Scheduler (cutoffs, abandoned-cart sweeps), timezone `America/Chicago` |
 | Secrets | SSM SecureString (`/greenlove/{env}/...`), read at cold start |
 | AWS profile | `jm_ubuntu_thinkpad_user` — set in every `samconfig.toml` section |
 
 ### 2.1 Email (SES)
 
-GreenLove Farms LLC is a subsidiary of OarsLand LLC; SES is shared in the OarsLand AWS account, which already has `oarsland.com` verified.
+GreenLove Farms LLC has been its own Texas LLC since December 2026, separate from OarsLand LLC. The AWS account (SES included) belongs to the owner personally and is shared with Sustain DIY, OarsLand's store on this backend; each store sends from its own verified domain.
 
 - Verify `greenlove-farms.com` as a domain identity (Easy DKIM + custom MAIL FROM `mail.greenlove-farms.com`) in the same region as the Lambdas.
 - Senders: `GreenLove Farms <orders@greenlove-farms.com>` (transactional), `GreenLove Farms <hello@greenlove-farms.com>` (marketing); reply-to a monitored inbox.
 - Separate configuration sets (or an SES Tenant) for GreenLove: `greenlove-transactional-{env}`, `greenlove-marketing-{env}`, so reputation and bounce/complaint events are isolated from other OarsLand brands.
 - DMARC on both `greenlove-farms.com` and `oarsland.com` (start `p=none`, move to `quarantine`).
 - Footer: "GreenLove Farms LLC" + postal address; unsubscribe link on marketing mail.
-- Sender, reply-to and configuration set are per-env parameters (SSM), never hard-coded. Interim/dev fallback: `GreenLove Farms <greenlove@oarsland.com>`.
+- Sender, reply-to and configuration set are per-env parameters (SSM), never hard-coded. Reply-to is the support mailbox `mail@greenlove-farms.com` (Google Workspace), which also receives contact form messages.
 
 ## 3. Environments
 
@@ -261,7 +261,7 @@ to keep and can remove them (only the shopper's own).
 | promotions | `POST /promotions/check` (throttled) | Staff: `GET/POST /promotions/admin` (`state`, `q`), `GET/PUT /promotions/admin/{id}` (PUT needs `version`; pause/resume/archive via `status`), `GET /promotions/admin/{id}/redemptions` |
 | orders | `GET /orders/track?token=`, `POST /orders/lookup` (both throttled) | Customer: `GET /orders/me`, `GET /orders/me/{ref}`; Staff: `GET /orders/admin` (`deliveryDate`, `method`, `groupStatus`, `status`, `q`, `inventoryShort`), `GET /orders/admin/{ref}`, `PUT /orders/admin/{ref}/groups/{groupId}`, `POST /orders/admin/{ref}/refunds` |
 | auth | `POST /signup`, `/confirm-signup`, `/resend-code`, `/login`, `/refresh`, `/forgot-password`, `/confirm-password` | Customer: `GET/PUT /me`, `GET/POST /me/addresses`, `PUT/DELETE /me/addresses/{id}`; Admin: `POST /admin/users/role` |
-| notifications | — | internal only (invoked by other stacks / scheduler) |
+| notifications | `/contact` | contact form (`POST /contact/messages`); order emails are driven by events and the scheduler |
 
 ## 8. Frontend integration (greenlove-farms-nuxtjs)
 
@@ -270,13 +270,13 @@ to keep and can remove them (only the shopper's own).
 - Replace the hard-coded `CURRENT_ENV` in `configs/configs.ts` with `runtimeConfig.public.apiBase` (`NUXT_PUBLIC_API_BASE` per Amplify branch).
 - `useHttpRequests` sends `x-access-token`; this backend expects `Authorization: Bearer <Cognito JWT>`.
 - CORS allow-list: `https://greenlove-farms.com`, `https://www.greenlove-farms.com`, `http://localhost:3000`.
-- Contact form stays on `api.oarsland.com/contacts` for now.
+- Contact form: `POST /contact/messages` (notifications stack), emailed to the support mailbox. It no longer uses `api.oarsland.com`.
 
 ## 9. Open items
 
 - Confirm Texas sales-tax treatment per `taxCategory` (cosmetics vs. food vs. juice) with an accountant.
 - Map each product to `regulatoryClass` (cottage food / TCS rules for juice, cut greens, microgreens).
 - Geocoding provider (Amazon Location Service vs. Google).
-- SES: confirm the OarsLand account is out of the sandbox in the Lambda region; verify `greenlove-farms.com`; add DMARC to `oarsland.com`.
+- SES: production access is on and `greenlove-farms.com` is verified (DMARC `p=none`; move to `quarantine` once reports look clean).
 - Atlas tier and connection limits for Lambda concurrency.
 - `git init` the repo.

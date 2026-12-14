@@ -12,7 +12,7 @@ For exact, runnable request bodies, see the Postman collection (`postman/greenlo
 | Browser origins allowed | `http://localhost:3000` | `https://greenlove-farms.com`, `https://www.greenlove-farms.com` |
 | Stripe publishable key | `pk_test_…` (sandbox) | `pk_live_…` |
 
-- **Paths** start with the stack name: `/catalog/...`, `/carts/...`, `/checkout/...`, `/promotions/...`, `/orders/...`, `/auth/...`.
+- **Paths** start with the stack name: `/catalog/...`, `/carts/...`, `/checkout/...`, `/promotions/...`, `/orders/...`, `/auth/...`, `/contact/...`.
 - **Signed-in routes** need `Authorization: Bearer <idToken>`. `useApi()` adds it with `{ auth: 'required' }`. Missing or expired token → 401.
 - **Staff routes** (`/admin`) also need the user in the Cognito `Staff` or `Admins` group → otherwise 403.
 - **Money** is always whole cents (`priceCents: 800` = $8.00). Dates are ISO strings. Delivery days are `YYYY-MM-DD` in farm time (Central).
@@ -33,7 +33,7 @@ For exact, runnable request bodies, see the Postman collection (`postman/greenlo
 | 403 | Signed in but not Staff/Admin |
 | 404 | Not found (or not yours) |
 | 409 | Conflict: out of stock, edited by someone else, order changed |
-| 429 | Throttled (order lookup, tracking, promo check) |
+| 429 | Throttled (order lookup, tracking, promo check, contact form) |
 
 ---
 
@@ -369,6 +369,20 @@ Any unfinished group can become `CANCELLED`.
 `Address` = `{ id, label, line1, line2, city, state, zip, deliveryInstructions, isDefault }`. Pass an address's `id` to checkout as `savedAddressId`.
 
 ---
+
+## Contact form
+
+### `POST /contact/messages` (public)
+
+```json
+{ "fullName": "Ana Diaz", "email": "ana@example.com", "phone": "713-555-0100", "topic": "Delivery", "message": "Do you deliver to 77070?", "website": "" }
+```
+
+- `phone` is optional. `website` is a hidden honeypot field: leave it empty. Bots that fill it get a normal `200` and nothing is sent.
+- `200 { "received": true }`: saved (`contactMessages` collection) and emailed to the support mailbox (`mail@greenlove-farms.com`), with the visitor's address as reply-to.
+- `400` with `details` per field (`fullName`, `email`, `phone`, `topic`, `message`).
+- `429`: more than 5 messages from the same email or IP address in an hour, or too many requests at once.
+- `500` with a message: the email couldn't be sent (the message is still saved). Suggest emailing us instead.
 
 ## Staff and admin
 

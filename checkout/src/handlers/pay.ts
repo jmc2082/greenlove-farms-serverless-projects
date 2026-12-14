@@ -6,7 +6,7 @@ import { CheckoutEvent, loadShopper, ownsQuote, parseBody } from '../lib/access'
 import { CheckoutQuote, buildQuote, quotes, sha256, toQuoteView } from '../lib/quote';
 import { holds, placeHold, releaseHold } from '../lib/holds';
 import { CheckoutSettings, getSettings } from '../lib/settings';
-import { getStripe } from '../lib/stripe';
+import { getStripe, retrieveIntentOrNull } from '../lib/stripe';
 import { ensureStripeCustomer } from '../lib/stripe-customer';
 import { Customer } from '@greenlove/shared';
 
@@ -69,11 +69,12 @@ export const handler = async (event: CheckoutEvent): Promise<APIGatewayProxyResu
 
     // Same payment still open: hand it back (and keep its stock held).
     if (locked.status === 'PAYING' && locked.paymentIntentId && locked.holdId) {
-      const pi = await stripe.paymentIntents.retrieve(locked.paymentIntentId);
-      if (pi.status === 'succeeded' || pi.status === 'processing') {
+      // null: the payment was made in an earlier Stripe account, so it's abandoned and a new one starts below.
+      const pi = await retrieveIntentOrNull(stripe, locked.paymentIntentId);
+      if (pi && (pi.status === 'succeeded' || pi.status === 'processing')) {
         return conflictWith('ALREADY_PAID', 'This order has already been paid.', { paymentIntentId: pi.id });
       }
-      if (OPEN_STATES.includes(pi.status)) {
+      if (pi && OPEN_STATES.includes(pi.status)) {
         const extended = await holds(db).updateOne(
           { _id: locked.holdId, status: 'HELD' },
           { $set: { expiresAt: new Date(now.getTime() + settings.holdMinutes * 60_000), updatedAt: now } }
@@ -156,8 +157,8 @@ async function abandonPayment(db: Db, stripe: Stripe, quote: CheckoutQuote) {
     try {
       await stripe.paymentIntents.cancel(quote.paymentIntentId, { cancellation_reason: 'abandoned' });
     } catch (err) {
-      const pi = await stripe.paymentIntents.retrieve(quote.paymentIntentId);
-      if (pi.status !== 'canceled') throw err; // e.g. it was just paid: keep the hold for the webhook
+      const pi = await retrieveIntentOrNull(stripe, quote.paymentIntentId);
+      if (pi && pi.status !== 'canceled') throw err; // e.g. it was just paid: keep the hold for the webhook
     }
   }
   if (quote.holdId) await releaseHold(db, quote.holdId);

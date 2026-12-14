@@ -8,6 +8,7 @@
     "deploy": "sam deploy"
   },
   "devDependencies": {
+    "@aws-sdk/client-sesv2": "^3.1158.0",
     "@types/aws-lambda": "^8.10.145",
     "@types/node": "^24.0.0",
     "esbuild": "^0.25.0",

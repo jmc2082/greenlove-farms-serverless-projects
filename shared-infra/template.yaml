@@ -16,8 +16,8 @@ Parameters:
     Default: "GreenLove Farms <hello@greenlove-farms.com>"
   ReplyTo:
     Type: String
-    Default: mail@oarsland.com
-    Description: Must be a mailbox that receives mail (greenlove-farms.com has no MX yet)
+    Default: mail@greenlove-farms.com
+    Description: Support mailbox (must receive mail). Order emails use it as reply-to; contact form messages are sent to it.
 
 Resources:
 

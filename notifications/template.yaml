@@ -1,7 +1,7 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 
-Description: GreenLove Farms — Notifications Stack (order confirmation, status and refund emails)
+Description: GreenLove Farms — Notifications Stack (order confirmation, status and refund emails; the website contact form)
 
 Parameters:
   Environment:
@@ -65,6 +65,66 @@ Globals:
         SES_CONFIG_SET: !Ref TransactionalConfigSet
 
 Resources:
+
+  # ── Contact form: https://<ApiDomainName>/contact/messages ────────────────────
+  ContactApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: !Ref Environment
+      Description: GreenLove contact form
+      CorsConfiguration:
+        AllowMethods: ["POST", "OPTIONS"]
+        AllowHeaders: ["Content-Type"]
+        AllowOrigins: !Ref AllowedOrigins
+        MaxAge: 600
+      # A public form: keep bursts small. The handler also limits each address to a few messages an hour.
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 5
+        ThrottlingRateLimit: 2
+
+  ContactApiMapping:
+    Type: AWS::ApiGatewayV2::ApiMapping
+    Properties:
+      DomainName: !Ref ApiDomainName
+      ApiId: !Ref ContactApi
+      Stage: !Ref ContactApi.Stage
+      ApiMappingKey: contact
+
+  ContactFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-contact"
+      CodeUri: src/
+      Handler: handlers/contact.handler
+      Description: Website contact form (saves the message and emails it to the support mailbox)
+      Environment:
+        Variables:
+          # Messages go to the support mailbox, the same address order emails use as reply-to.
+          CONTACT_TO: !Ref ReplyTo
+      Policies:
+        - SSMParameterReadPolicy:
+            ParameterName: !Sub "greenlove/${Environment}/mongodb-uri"
+        - Statement:
+            - Effect: Allow
+              Action: ses:SendEmail
+              Resource:
+                - !Sub "arn:aws:ses:${AWS::Region}:${AWS::AccountId}:identity/${EmailDomain}"
+                - !Sub "arn:aws:ses:${AWS::Region}:${AWS::AccountId}:configuration-set/${TransactionalConfigSet}"
+      Events:
+        Post:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ContactApi
+            Path: /messages
+            Method: POST
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: false
+        Target: es2022
+        Sourcemap: true
+        EntryPoints: [handlers/contact.ts]
+        External: ["@greenlove/shared", mongodb, "@aws-sdk/*"]
 
   # ── Shopper emails, driven by events from checkout and orders ─────────────────
   OrderEmailsFunction:

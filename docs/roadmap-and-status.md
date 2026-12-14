@@ -1,6 +1,6 @@
 # Backend roadmap and status
 
-Last updated: 2026-11-11
+Last updated: 2026-12-14
 
 This page tracks what the backend has, what's deployed where, and what's next. For how the system is designed, see [architecture.md](architecture.md). The website's plan (pages, checkout screens, build order) lives in the frontend repo: `greenlove-farms-nuxtjs/docs/product-roadmap/` (start with `phases.md` and `ecommerce-spec.md`).
 
@@ -151,12 +151,42 @@ Wholesale and restaurant standing orders, corporate juice delivery, farm-stand P
 - [ ] Optionally change the `greenlove_dev_user` and `greenlove_prod_user` passwords and save the new ones with `put-parameter --overwrite`.
 - [x] Stripe sandbox: keys in dev SSM, webhook registered for `https://api-dev.greenlove-farms.com/checkout/webhooks/stripe` (done 2026-11-10).
 - [x] Stripe live mode: prod webhook `we_1UacvDCjCzxkLI9AFXajbS0Y` registered for `https://api.greenlove-farms.com/checkout/webhooks/stripe` (events `payment_intent.succeeded`, `payment_intent.payment_failed`, `payment_intent.canceled`, `refund.created`); live secret key and signing secret in prod SSM (done 2026-11-11).
-- [x] Stripe public business name and statement descriptor set to GreenLove Farms (legal name stays OarsLand LLC; done 2026-11-11).
+- [x] Stripe public business name and statement descriptor set to GreenLove Farms (2026-11-11, on the OarsLand LLC account; being replaced, see below).
 - [x] Texas sales-tax registration added in live Stripe (active 2026-11-11).
 - [ ] Confirm with an accountant how food, juice and cosmetics are taxed, and whether delivery fees are taxable.
 - [ ] Stripe Tax's preset product category is "General - Electronically Supplied Services". Checkout sends a tax code with every line, so it isn't used, but change it to "General - Tangible Goods" so Dashboard-created charges match.
 - [x] Make the first prod admin (done 2026-11-10).
 - [x] SES has production access in us-east-2 (50,000 emails a day), so emails can reach any customer (checked 2026-11-10).
+
+## Switch to the GreenLove Farms LLC Stripe account (December 2026)
+
+GreenLove Farms LLC became its own Texas LLC on 2026-12-09, with its own Stripe account. Until now the site used OarsLand LLC's account. OarsLand keeps its account for Sustain DIY. Nothing has been sold yet, so no orders or refunds are tied to the old account.
+
+**Done in code (deployed to dev):**
+- A shopper's saved Stripe customer id is checked before use. If it isn't in the current account, a new customer replaces it (cards saved on the old account don't carry over). Saved-card lists return empty instead of failing.
+- Checkouts and stock holds whose payment was made in the old account are treated as abandoned: the stock is released and a new payment starts.
+- `scripts/put-stripe-secrets.sh` restarts the checkout and orders functions after saving keys, so they all use the new account at once.
+- Order-email reply-to is `mail@greenlove-farms.com` (`shared-infra` parameter `ReplyTo`).
+- Contact form moved here: `POST /contact/messages`, emailed to `mail@greenlove-farms.com`. **Deploy the notifications stack to prod before the website's `main` gets the new contact form.**
+
+**Steps in the new Stripe account** (sandbox and live unless noted):
+- [x] Business details, bank account and identity verification (done by the owner, 2026-12).
+- [ ] Settings → Business → Public details: name GreenLove Farms, statement descriptor GREENLOVE FARMS, support email `mail@greenlove-farms.com`, website `https://www.greenlove-farms.com`. Settings → Branding: logo and colors (used on Stripe receipts).
+- [ ] Settings → Payment methods: turn on Cards, Apple Pay, Google Pay, Link and Cash App Pay. Leave ACH and Klarna off.
+- [ ] Settings → Payment method domains (live): add `www.greenlove-farms.com` and `greenlove-farms.com`, so Apple Pay and Google Pay show at checkout.
+- [ ] Tax → Registrations (live): add Texas with the new Comptroller registration. Add it in the sandbox too, so test orders show tax. Tax settings: set the origin address and the preset product category to "General - Tangible Goods".
+- [ ] Developers → Webhooks: one endpoint per mode with events `payment_intent.succeeded`, `payment_intent.payment_failed`, `payment_intent.canceled`, `refund.created`:
+  - sandbox → `https://api-dev.greenlove-farms.com/checkout/webhooks/stripe`
+  - live → `https://api.greenlove-farms.com/checkout/webhooks/stripe`
+- [ ] Copy the keys into `.env`: `STRIPE_DEV_PUBLISHABLE_KEY`, `STRIPE_DEV_SECRET_KEY`, `STRIPE_DEV_WEBHOOK_SECRET` (sandbox) and the `STRIPE_PROD_*` set (live).
+
+**Switch over:**
+- [ ] Dev: `./scripts/put-stripe-secrets.sh dev`; update the sandbox `pk_test_` default in the website's `nuxt.config.ts`; run the Postman tests and a test-card checkout.
+- [ ] Prod: deploy (`./deploy.sh prod shared-infra notifications checkout orders auth`), then `./scripts/put-stripe-secrets.sh prod` and set `NUXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` in Amplify to the new `pk_live_` key and redeploy the site. Do these together: the site and the backend must use the same account.
+- [ ] Place one live order with a real card, then refund it from the admin area.
+- [ ] In the OarsLand Stripe account, delete the two webhook endpoints that point at `api-dev` and `api.greenlove-farms.com`.
+
+**Sustain DIY:** the multi-store plan assumes one Stripe account for both stores. Once Sustain DIY sells, Stripe keys and webhooks need to be per store (OarsLand's account for Sustain DIY).
 
 ## Suggested hardening
 
