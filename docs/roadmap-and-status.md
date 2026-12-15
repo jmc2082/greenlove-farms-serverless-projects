@@ -1,6 +1,6 @@
 # Backend roadmap and status
 
-Last updated: 2026-12-14
+Last updated: 2026-12-15
 
 This page tracks what the backend has, what's deployed where, and what's next. For how the system is designed, see [architecture.md](architecture.md). The website's plan (pages, checkout screens, build order) lives in the frontend repo: `greenlove-farms-nuxtjs/docs/product-roadmap/` (start with `phases.md` and `ecommerce-spec.md`).
 
@@ -10,11 +10,25 @@ Status key: ✅ done · 🟡 in progress · ⬜ not started
 
 ## Where things stand
 
-- **Customer accounts work on both dev and prod.** Sign-up, email code, login, token refresh, password reset and `/me` all run on Cognito. The website was switched over to them on 2026-11-09.
-- **Everything built so far is deployed on dev and prod** (prod on 2026-11-11). The prod catalog is empty, which is expected because no products have been added yet. Live Stripe is connected on prod (keys and webhook, 2026-11-11), so checkout can take real payments.
-- **Checkout and promo codes work on dev with Stripe test payments.** A paid checkout creates the order, takes the stock, records the sale in Stripe Tax and counts the promo code's use. Orders (history, tracking, refunds) and confirmation emails are still to come, and online ordering can't open until they're done.
-- **Texas sales tax is registered in live Stripe** (active 2026-11-11), so prod collects Texas tax. The sandbox still has no registration and collects $0. Every product is taxed as general goods until the tax codes are confirmed (see "Checkout settings to confirm").
+**Paused 2026-12-15 while products are prepared.** The owners are creating the products, printed branded labels and product photos. That will take a couple of weeks. Nothing has been sold yet.
+
+- **GreenLove Farms LLC is its own Texas LLC** (since 2026-12-09), separate from OarsLand LLC, with its own Stripe account, bank account and Comptroller registration. Support email: `mail@greenlove-farms.com`. The AWS accounts are the owner's personal ones and are shared with OarsLand's Sustain DIY store; that's intended.
+- **Payments use the GreenLove Farms LLC Stripe account on dev and prod** (switched 2026-12-15). Details and account ids: "Switch to the GreenLove Farms LLC Stripe account" below.
+- **Everything built so far is deployed on dev and prod**, including the contact form endpoint (`POST /contact/messages`, prod 2026-12-14). The website's `main` is live on Amplify with the new Stripe key (job 15, 2026-12-15).
+- **The prod catalog is empty.** Products, categories and photos are being added by the owners.
+- **Texas sales tax is registered in both the live account and the sandbox**, so dev test orders show tax too.
 - **Payments moved from Square to Stripe.** [architecture.md](architecture.md) still describes Square in several places. Where the two disagree, this page and the frontend's `ecommerce-spec.md` are current.
+
+### Resume here
+
+In order, once products are ready:
+
+1. **Add the products on prod:** categories first (at least `body-care`), then products with photos, labels, `taxCategory` and `regulatoryClass`, through the site's admin area. The sitemap picks them up within 15 minutes.
+2. **One live test purchase:** a small order on https://www.greenlove-farms.com with a real card, then refund it from the admin area. Then check in the live Stripe account that the payment, the webhook-created order and the refund (with its tax reversal) all appear. This is the last check of the Stripe switch.
+3. **Clean up after the live test:** delete the two old webhook endpoints in the OarsLand Stripe account (`api-dev` and `api.greenlove-farms.com`), and remove the commented-out `STRIPE_PROD_SECRET_KEY_OARSLAND_OLD` line from `.env`.
+4. **Before launch:** the CPA tax questions, the attorney's review of the Terms and Privacy Policy, Stripe branding (logo, colors), and the `oars_admin_user` Atlas password (see "Still to do outside the code").
+
+Branches: both repos work on `dev`; the owner merges to `main` and deploys prod. Backend `dev` is at "Switch to the GreenLove Farms LLC Stripe account" (ee918d8); website `dev` is one commit ahead of `main` (the new sandbox key default, not needed on prod).
 
 ### Deployed stacks
 
@@ -28,7 +42,7 @@ Status key: ✅ done · 🟡 in progress · ⬜ not started
 | `checkout` | ✅ (2026-11-10) | ✅ (2026-11-11; live Stripe connected) | `.../checkout` |
 | `promotions` | ✅ (2026-11-10) | ✅ (2026-11-11) | `.../promotions` |
 | `orders` | ✅ (2026-11-10) | ✅ (2026-11-11) | `.../orders` |
-| `notifications` | ✅ (2026-11-11) | ✅ (2026-11-11) | (no API: runs on events) |
+| `notifications` | ✅ (2026-11-11) | ✅ (2026-11-11; contact form 2026-12-14) | `.../contact` (contact form); emails run on events |
 
 Prod health checks (`/auth`, `/catalog`, `/carts`, `/checkout`, `/promotions`, `/orders` + `/health`) all return 200. The read-only Postman run on prod has no server errors; its signed-in checks fail with 401 because the test accounts exist only on dev.
 
@@ -49,7 +63,7 @@ Each environment's user can open only its own database, so a dev test can never 
 |---|---|---|
 | `mongodb-uri` | ✅ | ✅ |
 | `cloudinary-url` | ✅ | ✅ (2026-11-11, same Cloudinary account) |
-| `stripe-secret-key`, `stripe-webhook-secret` | ✅ (sandbox) | ✅ live (2026-11-11) |
+| `stripe-secret-key`, `stripe-webhook-secret` | ✅ GreenLove Farms LLC sandbox (2026-12-15) | ✅ GreenLove Farms LLC live (2026-12-15) |
 | Cognito ids, SES senders and config sets, layer ARN, API domain | ✅ (created by the stacks) | ✅ |
 
 ---
@@ -78,6 +92,8 @@ Each environment's user can open only its own database, so a dev test can never 
 | 2026-11-10 | New `promotions` stack on dev: staff create, edit, pause/resume and archive codes, list them by state (active, scheduled, expired, paused, archived), see redemptions; public `POST /promotions/check` for the cart. Checkout quote takes `promoCode`: percent, fixed, free delivery and free shipping codes, limited by dates, minimum, items, total uses, uses per customer and first order only, applied before tax. The webhook records each use. Paths are `/promotions/admin...` rather than the spec's `/admin/promotions...` because each stack has its own base path. Postman: 442 checks, all passing. |
 | 2026-11-10 | New `checkout` stack on dev: quote (pricing, fulfillment groups, Tue/Thu dates, delivery and shipping fees, delivery-area check, Stripe Tax), pay (re-price, hold stock, create the PaymentIntent), Stripe webhook (creates the order, takes the stock, records the tax transaction), payment status, and a 5-minute sweep that releases stock from abandoned payments. Tested with Stripe test cards: success, decline then retry, changed cart, abandoned payment. Postman covers guest and signed-in checkout (332 checks). Stripe sandbox connected: keys and webhook secret in SSM (`scripts/put-stripe-secrets.sh`), webhook registered. |
 | 2026-11-09 | Catalog on dev: removed the Square fields, added the new product fields and the categories endpoints. Active cosmetic, cottage-food and TCS products now need ingredients on their label. |
+| 2026-12-14 | Prepared for the GreenLove Farms LLC split: stale Stripe customers and payments from the old account are replaced or released instead of failing; order-email reply-to is `mail@greenlove-farms.com`; new contact form endpoint `POST /contact/messages` (emails `mail@greenlove-farms.com`, honeypot, 5 per hour per email or IP). Deployed to dev and prod. |
+| 2026-12-15 | Switched dev and prod to the GreenLove Farms LLC Stripe account (restricted keys, new webhooks, payment method domains, Texas tax in live and sandbox). Postman dev: 530/531 passed; the one failure was a 5.016s first admin refund. |
 
 ---
 
@@ -149,12 +165,12 @@ Wholesale and restaurant standing orders, corporate juice delivery, farm-stand P
 - [x] Add `/greenlove/prod/cloudinary-url` (done 2026-11-11).
 - [ ] Change the `oars_admin_user` Atlas password (it was exposed). Dev and prod no longer use that user.
 - [ ] Optionally change the `greenlove_dev_user` and `greenlove_prod_user` passwords and save the new ones with `put-parameter --overwrite`.
-- [x] Stripe sandbox: keys in dev SSM, webhook registered for `https://api-dev.greenlove-farms.com/checkout/webhooks/stripe` (done 2026-11-10).
-- [x] Stripe live mode: prod webhook `we_1UacvDCjCzxkLI9AFXajbS0Y` registered for `https://api.greenlove-farms.com/checkout/webhooks/stripe` (events `payment_intent.succeeded`, `payment_intent.payment_failed`, `payment_intent.canceled`, `refund.created`); live secret key and signing secret in prod SSM (done 2026-11-11).
+- [x] (Replaced 2026-12-15 by the GreenLove Farms LLC sandbox.) Stripe sandbox: keys in dev SSM, webhook registered for `https://api-dev.greenlove-farms.com/checkout/webhooks/stripe` (done 2026-11-10).
+- [x] (Replaced 2026-12-15 by the GreenLove Farms LLC account.) Stripe live mode on the OarsLand account: prod webhook `we_1UacvDCjCzxkLI9AFXajbS0Y` registered for `https://api.greenlove-farms.com/checkout/webhooks/stripe` (events `payment_intent.succeeded`, `payment_intent.payment_failed`, `payment_intent.canceled`, `refund.created`); live secret key and signing secret in prod SSM (done 2026-11-11).
 - [x] Stripe public business name and statement descriptor set to GreenLove Farms (2026-11-11, on the OarsLand LLC account; being replaced, see below).
 - [x] Texas sales-tax registration added in live Stripe (active 2026-11-11).
 - [ ] Confirm with an accountant how food, juice and cosmetics are taxed, and whether delivery fees are taxable.
-- [ ] Stripe Tax's preset product category is "General - Electronically Supplied Services". Checkout sends a tax code with every line, so it isn't used, but change it to "General - Tangible Goods" so Dashboard-created charges match.
+- [ ] Stripe Tax's preset product category in the new live account is `txcd_10202000`, not "General - Tangible Goods" (`txcd_99999999`). Checkout sends a tax code with every line, so it isn't used, but change it under Tax → Settings so Dashboard-created charges match.
 - [x] Make the first prod admin (done 2026-11-10).
 - [x] SES has production access in us-east-2 (50,000 emails a day), so emails can reach any customer (checked 2026-11-10).
 
