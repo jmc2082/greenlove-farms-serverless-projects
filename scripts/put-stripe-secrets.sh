@@ -35,8 +35,12 @@ put() {
     echo "skip   $name (blank in .env)"
     return
   fi
-  if [[ "$value" != "$expect"* ]]; then
-    echo "error  $name: value should start with $expect" >&2
+  # $expect may list several allowed prefixes separated by "|", e.g. "sk_live_|rk_live_".
+  local ok=0 prefix
+  IFS='|' read -ra prefixes <<<"$expect"
+  for prefix in "${prefixes[@]}"; do [[ "$value" == "$prefix"* ]] && ok=1; done
+  if [[ $ok -eq 0 ]]; then
+    echo "error  $name: value should start with ${expect//|/ or }" >&2
     exit 1
   fi
   aws ssm put-parameter --name "$name" --type SecureString --value "$value" --overwrite \
@@ -44,7 +48,9 @@ put() {
   echo "saved  $name"
 }
 
-if [[ "$ENV" == "dev" ]]; then KEY_PREFIX=sk_test_; else KEY_PREFIX=sk_live_; fi
+# Standard (sk_) and restricted (rk_) secret keys both work; we use restricted keys
+# ("Full access—except sensitive operations").
+if [[ "$ENV" == "dev" ]]; then KEY_PREFIX="sk_test_|rk_test_"; else KEY_PREFIX="sk_live_|rk_live_"; fi
 put "/greenlove/$ENV/stripe-secret-key" "$(env_value "STRIPE_${UPPER}_SECRET_KEY")" "$KEY_PREFIX"
 put "/greenlove/$ENV/stripe-webhook-secret" "$(env_value "STRIPE_${UPPER}_WEBHOOK_SECRET")" whsec_
 

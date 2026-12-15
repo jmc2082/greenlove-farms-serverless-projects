@@ -169,22 +169,26 @@ GreenLove Farms LLC became its own Texas LLC on 2026-12-09, with its own Stripe 
 - Order-email reply-to is `mail@greenlove-farms.com` (`shared-infra` parameter `ReplyTo`).
 - Contact form moved here: `POST /contact/messages`, emailed to `mail@greenlove-farms.com`. **Deploy the notifications stack to prod before the website's `main` gets the new contact form.**
 
-**Steps in the new Stripe account** (sandbox and live unless noted):
-- [x] Business details, bank account and identity verification (done by the owner, 2026-12).
-- [ ] Settings → Business → Public details: name GreenLove Farms, statement descriptor GREENLOVE FARMS, support email `mail@greenlove-farms.com`, website `https://www.greenlove-farms.com`. Settings → Branding: logo and colors (used on Stripe receipts).
-- [ ] Settings → Payment methods: turn on Cards, Apple Pay, Google Pay, Link and Cash App Pay. Leave ACH and Klarna off.
-- [ ] Settings → Payment method domains (live): add `www.greenlove-farms.com` and `greenlove-farms.com`, so Apple Pay and Google Pay show at checkout.
-- [ ] Tax → Registrations (live): add Texas with the new Comptroller registration. Add it in the sandbox too, so test orders show tax. Tax settings: set the origin address and the preset product category to "General - Tangible Goods".
-- [ ] Developers → Webhooks: one endpoint per mode with events `payment_intent.succeeded`, `payment_intent.payment_failed`, `payment_intent.canceled`, `refund.created`:
-  - sandbox → `https://api-dev.greenlove-farms.com/checkout/webhooks/stripe`
-  - live → `https://api.greenlove-farms.com/checkout/webhooks/stripe`
-- [ ] Copy the keys into `.env`: `STRIPE_DEV_PUBLISHABLE_KEY`, `STRIPE_DEV_SECRET_KEY`, `STRIPE_DEV_WEBHOOK_SECRET` (sandbox) and the `STRIPE_PROD_*` set (live).
+**Accounts:** live `acct_1UkQxZF1PmcAJ3t6`, sandbox `acct_1UkPSv2WNmAkswbe` (a separate test account). The backend uses restricted secret keys (`rk_live_`/`rk_test_`, "Full access—except sensitive operations": no payouts, transfers, card issuing or Connect). The Stripe CLI is still logged into the old OarsLand sandbox, so pass the key with `--api-key` and check which account answers.
+
+**Steps in the new Stripe account** (done 2026-12-14/15):
+- [x] Business details, bank account and identity verification.
+- [x] Public details (live): name GreenLove Farms LLC, statement descriptor GREENLOVE FARMS, support email `mail@greenlove-farms.com`. The sandbox's public name still reads "GreenLove Fams LLC sandbox" (test receipts only).
+- [ ] Settings → Branding: logo and colors (used on Stripe receipts).
+- [x] Payment methods (live): Cards, Apple Pay, Google Pay, Link and Cash App Pay on; Affirm, Klarna, Amazon Pay, Pay by Bank and WeChat Pay turned off. Methods for other currencies (Pix, BLIK, EPS, Bancontact, MB WAY, Satispay) stay on but don't show for USD. The sandbox still has the defaults.
+- [x] Payment method domains (live): `www.greenlove-farms.com` and `greenlove-farms.com`, Apple Pay, Google Pay and Link active.
+- [x] Stripe Tax: live and sandbox active, Texas registration active in both. Checkout sends a tax code per product, so the account's default category doesn't matter.
+- [x] Webhooks, API version `2026-09-30.endive`, events `payment_intent.succeeded`, `payment_intent.payment_failed`, `payment_intent.canceled`, `refund.created`:
+  - sandbox `we_1Un0Go2WNmAkswbeeIUYUIb3` → `https://api-dev.greenlove-farms.com/checkout/webhooks/stripe`
+  - live `we_1Umfw3F1PmcAJ3t6zm7DEuvM` → `https://api.greenlove-farms.com/checkout/webhooks/stripe`
+- [x] All six `STRIPE_*` values in `.env` are from the new accounts.
 
 **Switch over:**
-- [ ] Dev: `./scripts/put-stripe-secrets.sh dev`; update the sandbox `pk_test_` default in the website's `nuxt.config.ts`; run the Postman tests and a test-card checkout.
-- [ ] Prod: deploy (`./deploy.sh prod shared-infra notifications checkout orders auth`), then `./scripts/put-stripe-secrets.sh prod` and set `NUXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` in Amplify to the new `pk_live_` key and redeploy the site. Do these together: the site and the backend must use the same account.
+- [x] Dev (2026-12-15): keys saved with `put-stripe-secrets.sh dev`; website `nuxt.config.ts` sandbox default updated. Postman dev: 530/531 passed (test-card payment, webhook-created order, refunds); the one failure was a 5.016s response on the first admin refund.
+- [x] Prod (2026-12-15): backend deployed; keys saved with `put-stripe-secrets.sh prod`; Amplify `NUXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` set to the new `pk_live_` and the site redeployed (job 15).
 - [ ] Place one live order with a real card, then refund it from the admin area.
 - [ ] In the OarsLand Stripe account, delete the two webhook endpoints that point at `api-dev` and `api.greenlove-farms.com`.
+- [ ] Remove the commented-out `STRIPE_PROD_SECRET_KEY_OARSLAND_OLD` line from `.env`.
 
 **Sustain DIY:** the multi-store plan assumes one Stripe account for both stores. Once Sustain DIY sells, Stripe keys and webhooks need to be per store (OarsLand's account for Sustain DIY).
 
